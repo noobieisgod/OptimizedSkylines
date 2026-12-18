@@ -1,0 +1,127 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Configurations>Debug;Release</Configurations>
+    <AssemblyName>OptimizedSkylines</AssemblyName>
+    <RootNamespace>OptimizedSkylines</RootNamespace>
+    <Title>Optimized Skylines Performance Mod</Title>
+    <Description>Improves frame pacing, rendering and job searches in Cities: Skylines II.</Description>
+    <Authors>Optimized Skylines</Authors>
+    <Version>0.2.0</Version>
+    <AssemblyVersion>0.2.0.0</AssemblyVersion>
+    <FileVersion>0.2.0.0</FileVersion>
+
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <DefineConstants>$(DefineConstants);PDX_RELEASE</DefineConstants>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Deterministic>true</Deterministic>
+    <WarningLevel>5</WarningLevel>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);NU1701</NoWarn>
+
+    <!-- Detect official CS2 Modding Toolchain (process or user environment variable) -->
+    <_CsiiToolPath>$(CSII_TOOLPATH)</_CsiiToolPath>
+    <_CsiiToolPath Condition="'$(_CsiiToolPath)' == ''">$([System.Environment]::GetEnvironmentVariable('CSII_TOOLPATH', 'EnvironmentVariableTarget.User'))</_CsiiToolPath>
+    <HasCsiiToolchain Condition="'$(_CsiiToolPath)' != '' and Exists('$(_CsiiToolPath)\Mod.props') and Exists('$(_CsiiToolPath)\Mod.targets')">true</HasCsiiToolchain>
+    <HasCsiiToolchain Condition="'$(HasCsiiToolchain)' == ''">false</HasCsiiToolchain>
+  </PropertyGroup>
+
+  <!-- Mode A: Official CS2 Modding Toolchain (provides net472, Burst, ModPostProcessor, auto-deploy) -->
+  <Import Project="$(_CsiiToolPath)\Mod.props" Condition="'$(HasCsiiToolchain)' == 'true'" />
+  <Import Project="$(_CsiiToolPath)\Mod.targets" Condition="'$(HasCsiiToolchain)' == 'true'" />
+
+  <!-- Mode B: Standalone .NET SDK fallback (builds cleanly before CS2 Modding Toolchain is installed) -->
+  <PropertyGroup Condition="'$(HasCsiiToolchain)' != 'true'">
+    <TargetFramework>net472</TargetFramework>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <DefineConstants>$(DefineConstants);STANDALONE_BUILD</DefineConstants>
+
+    <!-- Auto-detect Cities2_Data\Managed when CSII_MANAGED_PATH is not explicitly passed -->
+    <CSII_MANAGED_PATH Condition="'$(CSII_MANAGED_PATH)' == '' and '$(CSII_PATH)' != '' and Exists('$(CSII_PATH)\Cities2_Data\Managed\Game.dll')">$(CSII_PATH)\Cities2_Data\Managed</CSII_MANAGED_PATH>
+
+    <LocalModsDir Condition="'$(LocalModsDir)' == ''">$(USERPROFILE)\AppData\LocalLow\Colossal Order\Cities Skylines II\Mods\$(AssemblyName)</LocalModsDir>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(HasCsiiToolchain)' == 'true'">
+    <DefineConstants>$(DefineConstants);CSII_TOOLCHAIN</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(HasCsiiToolchain)' != 'true'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net472" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Lib.Harmony" Version="2.2.2" />
+  </ItemGroup>
+
+  <!-- Game & Engine Assembly References -->
+  <ItemGroup Condition="'$(HasCsiiToolchain)' == 'true'">
+    <Reference Include="Game"><Private>false</Private></Reference>
+    <Reference Include="Colossal.Core"><Private>false</Private></Reference>
+    <Reference Include="Colossal.Logging"><Private>false</Private></Reference>
+    <Reference Include="Colossal.IO.AssetDatabase"><Private>false</Private></Reference>
+    <Reference Include="Colossal.AssetPipeline"><Private>false</Private></Reference>
+    <Reference Include="Colossal.Localization"><Private>false</Private></Reference>
+    <Reference Include="Colossal.UI"><Private>false</Private></Reference>
+    <Reference Include="Colossal.UI.Binding"><Private>false</Private></Reference>
+    <Reference Include="Colossal.Collections"><Private>false</Private></Reference>
+    <Reference Include="Colossal.Mathematics"><Private>false</Private></Reference>
+    <Reference Include="Colossal.PSI.Common"><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.CoreModule"><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.AudioModule"><Private>false</Private></Reference>
+    <Reference Include="Unity.Burst"><Private>false</Private></Reference>
+    <Reference Include="Unity.Collections"><Private>false</Private></Reference>
+    <Reference Include="Unity.Entities"><Private>false</Private></Reference>
+    <Reference Include="Unity.Mathematics"><Private>false</Private></Reference>
+    <Reference Include="Unity.RenderPipelines.Core.Runtime"><Private>false</Private></Reference>
+    <Reference Include="Unity.RenderPipelines.HighDefinition.Runtime"><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(HasCsiiToolchain)' != 'true'">
+    <Reference Include="Game"><HintPath>$(CSII_MANAGED_PATH)\Game.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Colossal.Core"><HintPath>$(CSII_MANAGED_PATH)\Colossal.Core.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Colossal.Logging"><HintPath>$(CSII_MANAGED_PATH)\Colossal.Logging.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Colossal.IO.AssetDatabase"><HintPath>$(CSII_MANAGED_PATH)\Colossal.IO.AssetDatabase.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Colossal.AssetPipeline"><HintPath>$(CSII_MANAGED_PATH)\Colossal.AssetPipeline.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Colossal.Localization"><HintPath>$(CSII_MANAGED_PATH)\Colossal.Localization.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Colossal.UI"><HintPath>$(CSII_MANAGED_PATH)\Colossal.UI.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Colossal.UI.Binding"><HintPath>$(CSII_MANAGED_PATH)\Colossal.UI.Binding.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Colossal.Collections"><HintPath>$(CSII_MANAGED_PATH)\Colossal.Collections.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Colossal.Mathematics"><HintPath>$(CSII_MANAGED_PATH)\Colossal.Mathematics.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Colossal.PSI.Common"><HintPath>$(CSII_MANAGED_PATH)\Colossal.PSI.Common.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(CSII_MANAGED_PATH)\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.AudioModule"><HintPath>$(CSII_MANAGED_PATH)\UnityEngine.AudioModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.Burst"><HintPath>$(CSII_MANAGED_PATH)\Unity.Burst.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.Collections"><HintPath>$(CSII_MANAGED_PATH)\Unity.Collections.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.Entities"><HintPath>$(CSII_MANAGED_PATH)\Unity.Entities.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.Mathematics"><HintPath>$(CSII_MANAGED_PATH)\Unity.Mathematics.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.RenderPipelines.Core.Runtime"><HintPath>$(CSII_MANAGED_PATH)\Unity.RenderPipelines.Core.Runtime.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.RenderPipelines.HighDefinition.Runtime"><HintPath>$(CSII_MANAGED_PATH)\Unity.RenderPipelines.HighDefinition.Runtime.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="UI\mod.json;UI\OptimizedSkylines.mjs" CopyToOutputDirectory="PreserveNewest" TargetPath="%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- Validate managed assemblies path in standalone mode -->
+  <Target Name="ValidateCsiiManagedPath" BeforeTargets="ResolveAssemblyReferences" Condition="'$(HasCsiiToolchain)' != 'true'">
+    <Error Condition="'$(CSII_MANAGED_PATH)' == '' or !Exists('$(CSII_MANAGED_PATH)\Game.dll')"
+           Text="Could not locate Cities2_Data\Managed\Game.dll. Install the CS2 Modding Toolchain (Options -&gt; Modding) or pass -p:CSII_MANAGED_PATH=&quot;path\to\Cities2_Data\Managed&quot;." />
+  </Target>
+
+  <!-- Optional local deployment in standalone mode: dotnet build -c Release -p:DeployLocalMod=true -->
+  <Target Name="DeployLocalModStandalone" AfterTargets="Build" Condition="'$(HasCsiiToolchain)' != 'true' and '$(DeployLocalMod)' == 'true'">
+    <MakeDir Directories="$(LocalModsDir)" />
+    <ItemGroup>
+      <_DeployFiles Include="$(TargetDir)$(AssemblyName).dll" />
+      <_DeployFiles Include="$(TargetDir)$(AssemblyName).pdb" Condition="Exists('$(TargetDir)$(AssemblyName).pdb')" />
+      <_DeployFiles Include="$(TargetDir)0Harmony.dll" Condition="Exists('$(TargetDir)0Harmony.dll')" />
+      <_DeployFiles Include="$(TargetDir)mod.json;$(TargetDir)OptimizedSkylines.mjs" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_DeployFiles)" DestinationFolder="$(LocalModsDir)" SkipUnchangedFiles="true" />
+    <Message Importance="High" Text="Deployed Optimized Skylines to $(LocalModsDir)" />
+  </Target>
+
+</Project>
