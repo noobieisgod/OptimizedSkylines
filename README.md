@@ -1,6 +1,6 @@
 # Optimized Skylines Performance Mod
 
-[Install from Paradox Mods](https://mods.paradoxplaza.com/mods/172585/Windows) | [Apache License 2.0](LICENSE)
+[Install from Paradox Mods](https://mods.paradoxplaza.com/mods/172585/Windows)
 
 Optimized Skylines is a Cities: Skylines II code mod that reduces work in rendering, animation, pathfinding and simulation. New installations use the Recommended preset. It preserves the game's selected graphics preset while tuning rendering and simulation work at runtime.
 
