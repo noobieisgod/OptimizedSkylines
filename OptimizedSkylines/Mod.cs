@@ -25,7 +25,7 @@ namespace OptimizedSkylines
         public const string HarmonyId = "com.optimizedskylines.mod";
 
         public static string VersionString { get; } =
-            Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.2.0";
+            Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.2.1";
 
         public static ILog Log { get; } = LogManager
             .GetLogger(nameof(OptimizedSkylines))

@@ -2,7 +2,7 @@
  * Cities: Skylines II UI Module
  * Id: OptimizedSkylines
  * Author: Optimized Skylines
- * Version: 0.2.0
+ * Version: 0.2.1
  * Dependencies:
  */
 const { createElement: h, Fragment, useState, useRef, useEffect } = window.React;

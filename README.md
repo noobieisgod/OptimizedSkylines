@@ -4,7 +4,20 @@
 
 Optimized Skylines is a Cities: Skylines II code mod that reduces work in rendering, animation, pathfinding and simulation. New installations use the Recommended preset. It preserves the game's selected graphics preset while tuning rendering and simulation work at runtime.
 
-This repository contains the **0.2.0 development source**. The version on Paradox Mods is 0.1.0. In 0.2.0, use the top-left gameplay menu or the mod's General options to switch CPU and GPU optimizations independently. Both groups start enabled.
+## Install and use
+
+Subscribe on Paradox Mods and enable the mod in your active playset. No other mods are required. The [Nexus Mods download](https://www.nexusmods.com/citiesskylines2/mods/213) is a separate installation option and may be on an earlier version. Use only one copy at a time.
+
+Open the **three-arrow button** at the top left of a loaded city or go to the mod's **General** options. Both switches start on. Switching either group off preserves your preset and individual settings.
+
+- **CPU** smooths job searches, reduces repeated simulation work and skips idle interface updates.
+- **GPU** tunes shadows, clouds, water and animation. It can change visible detail without changing the graphics preset shown in the game.
+
+## Version 0.2.1
+
+Road vehicles, trains and dispatch services use the game's own route request timing again. The mod also leaves car animation updates to the game at all distances. These changes address two potential sources of uneven motion. They do not change train signalling or track reservations.
+
+Performance depends on the city, camera view, hardware and simulation speed. To compare, use the same save, view and speed, then toggle one group at a time. If vehicles still slow down cyclically or trains get stuck, [open an issue](https://github.com/noobieisgod/OptimizedSkylines/issues) with the game and mod versions, active mods, simulation speed, and whether the same situation occurs after reloading with this mod disabled.
 
 ## Build on Windows
 

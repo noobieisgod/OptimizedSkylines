@@ -18,7 +18,7 @@ namespace OptimizedSkylines.Modules.Pathfinding
     /// Harmony patches and runtime knobs for CS2 1.7.0f1 pathfinding smoothing and throughput:
     /// <list type="bullet">
     ///   <item><see cref="PathfindSetupSystem.GetQueue(object, int, int)"/>: spreads unspread (<c>spreadFrames == 0</c>)
-    ///         high-burst callers across multiple frames while respecting vanilla and companion-mod spreads.</item>
+    ///         school, leisure, tourism and trade requests across multiple frames while respecting vanilla and companion-mod spreads.</item>
     ///   <item><see cref="PathfindQueueSystem"/> (<c>m_MaxThreadCount</c>): scales pathfind worker thread allocation
     ///         relative to vanilla's 50% cap, applied both at <c>OnCreate</c> and live when settings change.</item>
     ///   <item><c>PathfindQueueSystem.Enqueue</c>: enforces a generous finite <c>m_MaxCost</c> safety ceiling
@@ -31,24 +31,6 @@ namespace OptimizedSkylines.Modules.Pathfinding
     {
         private const float MaxCostSafetyCeiling = 100000f;
         private const int VanillaHomelessSeekerCap = 1280;
-
-        private readonly struct QueueSpreadConfig
-        {
-            public static readonly QueueSpreadConfig None = new QueueSpreadConfig(0, 0);
-
-            public readonly int SpreadFrames;
-            public readonly int MinDelayFrames;
-
-            public QueueSpreadConfig(int spreadFrames, int minDelayFrames)
-            {
-                SpreadFrames = spreadFrames;
-                MinDelayFrames = minDelayFrames;
-            }
-        }
-
-        // Per-caller-Type cache for zero-allocation hot-path lookups in PathfindSetupSystem.GetQueue.
-        private static readonly Dictionary<Type, QueueSpreadConfig> s_SpreadCache =
-            new Dictionary<Type, QueueSpreadConfig>(64);
 
         private static FieldInfo s_MaxThreadCountField;
         private static FieldInfo s_HomelessCapField;
@@ -86,7 +68,6 @@ namespace OptimizedSkylines.Modules.Pathfinding
         public void RegisterPatches(Harmony harmony, ConflictDetector conflicts)
         {
             m_Conflicts = conflicts;
-            s_SpreadCache.Clear();
 
             // 1. PathfindSetupSystem.GetQueue(object system, int maxDelayFrames, int spreadFrames = 0)
             HarmonyGuard.PatchMethod(
@@ -187,7 +168,6 @@ namespace OptimizedSkylines.Modules.Pathfinding
             ResetSpread();
             ApplyWorkerCount(world, null);
             RestoreHomelessSeekerCap();
-            s_SpreadCache.Clear();
         }
 
         private static void ApplyWorkerCount(World world, OptimizedSkylinesSettings settings)
@@ -321,50 +301,6 @@ namespace OptimizedSkylines.Modules.Pathfinding
             }
         }
 
-        private static QueueSpreadConfig ResolveSpreadConfig(Type callerType)
-        {
-            if (s_SpreadCache.TryGetValue(callerType, out QueueSpreadConfig cached))
-            {
-                return cached;
-            }
-
-            string name = callerType.Name;
-            QueueSpreadConfig config;
-
-            switch (name)
-            {
-                case "LeisureSystem":
-                case "FindSchoolSystem":
-                case "TouristFindTargetSystem":
-                case "ResourceExporterSystem":
-                case "StorageTransferSystem":
-                    config = new QueueSpreadConfig(8, 0);
-                    break;
-
-                case "PersonalCarAISystem":
-                case "ResidentAISystem":
-                case "DeliveryTruckAISystem":
-                case "GoodsDeliveryDispatchSystem":
-                    config = new QueueSpreadConfig(4, 0);
-                    break;
-
-                default:
-                    if (name.EndsWith("DispatchSystem", StringComparison.Ordinal) ||
-                        name.EndsWith("AISystem", StringComparison.Ordinal))
-                    {
-                        config = new QueueSpreadConfig(4, 0);
-                    }
-                    else
-                    {
-                        config = QueueSpreadConfig.None;
-                    }
-                    break;
-            }
-
-            s_SpreadCache[callerType] = config;
-            return config;
-        }
-
         private static bool IsUnboundedTargetType(SetupTargetType targetType)
         {
             return targetType == SetupTargetType.OutsideConnection ||
@@ -474,19 +410,11 @@ namespace OptimizedSkylines.Modules.Pathfinding
                 if (spreadFrames != 16) RuntimeOptions.TrialApplied = true;
                 return;
             }
-            if (spreadFrames != 0 || !settings.SpreadPathfindQueues)
+            // Keep vehicle AI and dispatch on their original request schedule and deadline.
+            if (settings.SpreadPathfindQueues && spreadFrames == 0 && maxDelayFrames == 64 &&
+                system is LeisureSystem or FindSchoolSystem or TouristFindTargetSystem or ResourceExporterSystem or StorageTransferSystem)
             {
-                return;
-            }
-
-            QueueSpreadConfig config = ResolveSpreadConfig(system.GetType());
-            if (config.SpreadFrames > 0)
-            {
-                spreadFrames = config.SpreadFrames;
-                if (maxDelayFrames < config.MinDelayFrames)
-                {
-                    maxDelayFrames = config.MinDelayFrames;
-                }
+                spreadFrames = 8;
             }
         }
 

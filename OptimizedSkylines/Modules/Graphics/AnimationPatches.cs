@@ -9,7 +9,6 @@ using OptimizedSkylines.Modules.Diagnostics;
 using Game.Rendering;
 using Game.Simulation;
 using Game.Tools;
-using Game.Vehicles;
 using HarmonyLib;
 using OptimizedSkylines.Core;
 using OptimizedSkylines.Modules.Tier0Fixes;
@@ -36,12 +35,11 @@ namespace OptimizedSkylines.Modules.Graphics
         private static NativeHashMap<int, AnimatedSystem.AnimationFrameData> s_Previous;
         private struct Preparation
         {
-            public int Culling, Queued, Distant;
+            public int Queued, Distant;
             public bool Paused, Unchanged, Fast, Reusable, Held;
         }
 
         private static NativeReference<Preparation> s_Preparation;
-        private static int s_MaskFrame = -1;
         private static JobHandle s_CompareJob;
         private static int s_PreparedFrame = -1;
         private static ComputeBuffer s_PreviousBones;
@@ -85,7 +83,6 @@ namespace OptimizedSkylines.Modules.Graphics
                 HarmonyGuard.PatchMethod(harmony, typeof(AnimatedSystem), "UpdateInstances", prefix: Method(nameof(BeforeInstanceUpload)));
                 HarmonyGuard.PatchMethod(harmony, typeof(AnimatedSystem), "PlayAnimations", prefix: Method(nameof(BeforePlay)));
             }
-            HarmonyGuard.PatchMethod(harmony, typeof(ObjectInterpolateSystem), "OnUpdate", transpiler: Method(nameof(ReplaceSchedule)));
         }
 
         public static void Reset()
@@ -107,17 +104,13 @@ namespace OptimizedSkylines.Modules.Graphics
 
         private static MethodInfo Method(string name) => AccessTools.Method(typeof(AnimationPatches), name);
 
-        private static IEnumerable<CodeInstruction> ReplaceSchedule(IEnumerable<CodeInstruction> instructions, MethodBase original)
+        private static IEnumerable<CodeInstruction> ReplaceSchedule(IEnumerable<CodeInstruction> instructions)
         {
-            bool isPrepare = original.DeclaringType == typeof(AnimatedSystem.Prepare);
-            string target = isPrepare ? "AddAnimationInstancesJob" : "UpdateTransformDataJob";
             List<CodeInstruction> code = instructions.ToList();
             CodeInstruction call = code.Single(instruction => instruction.operand is MethodInfo method &&
-                method.Name == "Schedule" && method.IsGenericMethod && method.GetGenericArguments()[0].Name == target);
+                method.Name == "Schedule" && method.IsGenericMethod && method.GetGenericArguments()[0].Name == "AddAnimationInstancesJob");
             Type vanilla = ((MethodInfo)call.operand).GetGenericArguments()[0];
-            MethodInfo replacement = isPrepare
-                ? Method(nameof(ScheduleAnimation)).MakeGenericMethod(vanilla)
-                : AccessTools.Method(typeof(TransformSchedule<>).MakeGenericType(vanilla), "Schedule");
+            MethodInfo replacement = Method(nameof(ScheduleAnimation)).MakeGenericMethod(vanilla);
             var loadSystem = new CodeInstruction(OpCodes.Ldarg_0);
             call.MoveLabelsTo(loadSystem);
             call.MoveBlocksTo(loadSystem);
@@ -212,17 +205,6 @@ namespace OptimizedSkylines.Modules.Graphics
             bool motionVectors = __instance.World.GetExistingSystemManaged<RenderingSystem>().motionVectors;
             // AnimatedSystem already completed the instance job and its dependency here.
             var result = s_Preparation.Value;
-            // Both jobs consume the same deferred pre-culling list. Its length
-            // is only valid after the producer runs, never at the schedule site.
-            bool masked = s_MaskFrame == s_PreparedFrame;
-            if (masked && result.Culling > 0)
-            {
-                if ((BundleFor(RuntimeOptions.Current) & RenderWork.Interpolate) != 0)
-                    RuntimeOptions.RecordRender(RenderWork.Interpolate);
-                else if (RuntimeOptions.Current == Trial.CullInterpolate) RuntimeOptions.AnimationRan();
-                else if (RuntimeOptions.Current == Trial.Interpolate64 || RuntimeOptions.Current == Trial.ParallelCarMask)
-                    RuntimeOptions.TrialApplied = true;
-            }
             if (result.Fast)
             {
                 if ((BundleFor(RuntimeOptions.Current) & RenderWork.Animation) != 0)
@@ -274,7 +256,7 @@ namespace OptimizedSkylines.Modules.Graphics
             public unsafe void Execute()
             {
                 int count = Queue.Count;
-                var result = new Preparation { Culling = Culling.Length, Queued = count, Paused = Paused };
+                var result = new Preparation { Queued = count, Paused = Paused };
                 if (FastEmpty && count == 0)
                 {
                     result.Unchanged = Paused && Previous.Count == 0;
@@ -368,118 +350,6 @@ namespace OptimizedSkylines.Modules.Graphics
                     }
                 }
                 frames.Dispose();
-            }
-        }
-
-        private static class TransformSchedule<T> where T : struct, IJobParallelForDefer
-        {
-            private static readonly AccessTools.StructFieldRef<T, NativeList<PreCullingData>> s_Culling =
-                AccessTools.StructFieldRefAccess<T, NativeList<PreCullingData>>("m_CullingData");
-
-            public static JobHandle Schedule(T vanilla, NativeList<PreCullingData> culling, int batch, JobHandle dependsOn, ObjectInterpolateSystem system)
-            {
-                Camera camera = Camera.main;
-                if (!Active(system) || camera == null)
-                {
-                    return vanilla.Schedule(culling, batch, dependsOn);
-                }
-                if (Phase12.Frames && FrameTrials.Mode() < 0)
-                    return vanilla.Schedule(culling, batch, dependsOn);
-                if (RuntimeOptions.Current == Trial.NoCarMask)
-                {
-                    RuntimeOptions.TrialApplied = true;
-                    return vanilla.Schedule(culling, batch, dependsOn);
-                }
-
-                var masked = new NativeList<PreCullingData>(Allocator.TempJob);
-                s_MaskFrame = Time.frameCount;
-                bool bundled = (BundleFor(RuntimeOptions.Current) & RenderWork.Interpolate) != 0;
-                if (bundled && batch != 16)
-                    s_MaskFrame = -1;
-                else if (RuntimeOptions.Current == Trial.Interpolate64 || RuntimeOptions.Current == Trial.CullInterpolate || bundled)
-                    batch = 64;
-                RenderingSystem rendering = system.World.GetExistingSystemManaged<RenderingSystem>();
-                bool paused = system.World.GetExistingSystemManaged<SimulationSystem>().selectedSpeed == 0f && rendering.frameDelta == 0f;
-                var maskJob = new MaskDistantCars
-                {
-                    Source = culling,
-                    Result = masked,
-                    Cars = system.GetComponentLookup<Car>(true),
-                    Transforms = system.GetComponentLookup<Transform>(true),
-                    CameraPosition = camera.transform.position,
-                    Frame = Time.frameCount,
-                    Paused = paused
-                };
-                JobHandle mask;
-                if (RuntimeOptions.Current == Trial.ParallelCarMask)
-                {
-                    // The source length is only valid after the producer finishes.
-                    var sized = new SizeMask { Source = culling, Result = masked }.Schedule(dependsOn);
-                    mask = new ParallelMask { Job = maskJob }.Schedule(culling, 128, sized);
-                }
-                else mask = maskJob.Schedule(dependsOn);
-                s_Culling(ref vanilla) = masked;
-                return masked.Dispose(vanilla.Schedule(masked, batch, mask));
-            }
-        }
-
-        [BurstCompile]
-        private struct SizeMask : IJob
-        {
-            [ReadOnly] public NativeList<PreCullingData> Source;
-            public NativeList<PreCullingData> Result;
-            public void Execute() => Result.ResizeUninitialized(Source.Length);
-        }
-
-        [BurstCompile]
-        private struct ParallelMask : IJobParallelForDefer
-        {
-            public MaskDistantCars Job;
-
-            public void Execute(int index)
-            {
-                var item = Job.Source[index];
-                Job.Mask(ref item);
-                Job.Result[index] = item;
-            }
-        }
-
-        [BurstCompile]
-        private struct MaskDistantCars : IJob
-        {
-            [ReadOnly] public NativeList<PreCullingData> Source;
-            [ReadOnly] public ComponentLookup<Car> Cars;
-            [ReadOnly] public ComponentLookup<Transform> Transforms;
-            public NativeList<PreCullingData> Result;
-            public float3 CameraPosition;
-            public int Frame;
-            public bool Paused;
-
-            public void Execute()
-            {
-                Result.CopyFrom(Source);
-                for (int i = 0; i < Result.Length; i++) Mask(ref Result.ElementAt(i));
-            }
-
-            public void Mask(ref PreCullingData item)
-            {
-                const PreCullingFlags excluded = PreCullingFlags.NearCameraUpdated | PreCullingFlags.Updated |
-                    PreCullingFlags.Created | PreCullingFlags.VehicleLayout | PreCullingFlags.Relative |
-                    PreCullingFlags.Temp | PreCullingFlags.Animated | PreCullingFlags.Emissive;
-                if ((item.m_Flags & (excluded | PreCullingFlags.Skeleton | PreCullingFlags.NearCamera)) !=
-                    (PreCullingFlags.Skeleton | PreCullingFlags.NearCamera) ||
-                    !Cars.HasComponent(item.m_Entity) ||
-                    !Transforms.TryGetComponent(item.m_Entity, out Transform transform))
-                {
-                    return;
-                }
-
-                float distance = math.distancesq(transform.m_Position, CameraPosition);
-                int period = distance > 100f * 100f ? 4 : 2;
-                if (distance > 60f * 60f && ((Frame + item.m_Entity.Index) & (period - 1)) != 0)
-                {
-                    item.m_Flags &= Paused ? ~PreCullingFlags.NearCamera : ~PreCullingFlags.Skeleton;
-                }
             }
         }
     }
